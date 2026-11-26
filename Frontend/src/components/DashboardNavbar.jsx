@@ -122,7 +122,6 @@ export default function DashboardNavbar({ user: propUser }) {
             <NavLink to="/dashboard" className={linkClass}>Dashboard</NavLink>
             <NavLink to="/edukasi" className={linkClass}>Edukasi & Tips</NavLink>
             <NavLink to="/berita" className={linkClass}>Berita</NavLink>
-            <Link to="/dashboard#iot" className="text-sm font-medium transition text-gray-500 hover:text-gray-800 pb-4">IoT</Link>
           </nav>
 
           {/* Area Kanan: Icon Tools & User Profile */}
@@ -221,13 +220,6 @@ export default function DashboardNavbar({ user: propUser }) {
             >
               Berita
             </NavLink>
-            <Link
-              to="/dashboard#iot"
-              className="block py-2 text-sm font-medium text-gray-600"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              IoT
-            </Link>
             <button 
               onClick={() => {
                 setIsMobileMenuOpen(false);

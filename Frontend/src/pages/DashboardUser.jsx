@@ -8,40 +8,20 @@ import {
   Cloud,
   CloudLightning,
   MapPin,
-  Calendar,
   X,
   ExternalLink,
   ShieldCheck,
   Radio,
-  Flame,
   Activity,
-  Waves
+  Clock3,
+  Loader2
 } from 'lucide-react';
 import DashboardNavbar from '../components/DashboardNavbar';
 import SijanSmartShowcase from '../components/SijanSmartShowcase';
-import AlertCard from '../components/AlertCard';
 import DisasterMap from '../components/DisasterMap';
 import { useAuth } from '../context/AuthContext';
 import { reportService } from '../services/reportService';
-
-const fallbackAlerts = [
-  {
-    icon: AlertTriangle,
-    title: 'Siaga Banjir',
-    time: '10 mnt lalu',
-    description:
-      'Tinggi muka air Sungai Citarum mencapai status Siaga 2. Warga Kopo bantaran sungai harap waspada.',
-    color: 'red',
-  },
-  {
-    icon: Cloud,
-    title: 'Angin Kencang',
-    time: '1 jam lalu',
-    description:
-      'Peringatan dini angin kencang di area Kopo terutama Cibolerang dengan kecepatan hingga 40 km/jam.',
-    color: 'yellow',
-  },
-];
+import { alertService } from '../services/alertService';
 
 const forecast = [
   { time: 'Sekarang', icon: CloudRain, label: 'Hujan' },
@@ -53,6 +33,9 @@ export default function DashboardUser() {
   const { user } = useAuth();
   const [validatedReports, setValidatedReports] = useState([]);
   const [selectedReportPreview, setSelectedReportPreview] = useState(null);
+  const [activeAlerts, setActiveAlerts] = useState([]);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [alertsError, setAlertsError] = useState(false);
 
   const userName = user?.name ? user.name.split(' ')[0] : 'Pengguna';
 
@@ -73,6 +56,32 @@ export default function DashboardUser() {
       }
     }
     loadReports();
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadAlerts() {
+      try {
+        const data = await alertService.getRecentAlerts(10);
+        if (mounted) {
+          setActiveAlerts(data || []);
+          setAlertsError(false);
+        }
+      } catch (err) {
+        console.warn('Failed to load active alerts:', err);
+        if (mounted) setAlertsError(true);
+      } finally {
+        if (mounted) setAlertsLoading(false);
+      }
+    }
+
+    loadAlerts();
+    const refreshInterval = window.setInterval(loadAlerts, 60000);
+    return () => {
+      mounted = false;
+      window.clearInterval(refreshInterval);
+    };
   }, []);
 
   return (
@@ -138,12 +147,6 @@ export default function DashboardUser() {
                   <p className="text-lg font-bold text-gray-900 mt-1">5.4 SR</p>
                 </div>
               </div>
-              <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-                <p className="text-xs text-gray-500">Kondisi : Hujan Ringan</p>
-                <Link to="/prediksi-cuaca" className="text-xs text-primary-700 font-semibold hover:underline">
-                  Detail Cuaca →
-                </Link>
-              </div>
             </div>
 
             {/* <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
@@ -198,50 +201,64 @@ export default function DashboardUser() {
             </h2>
           </div>
 
-          {/* <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {validatedReports.length > 0 ? (
-              validatedReports.map((r) => (
-                <div
-                  key={r.id}
-                  onClick={() => setSelectedReportPreview(r)}
-                  className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded uppercase bg-red-50 text-brand-red border border-red-200">
-                        {r.disaster_type.replace('_', ' ')}
+          {alertsLoading ? (
+            <div className="bg-white rounded-xl border border-gray-100 p-8 flex items-center justify-center gap-2 text-sm text-gray-500">
+              <Loader2 size={17} className="animate-spin text-brand-red" />
+              Memuat peringatan terbaru...
+            </div>
+          ) : alertsError ? (
+            <div className="bg-white rounded-xl border border-amber-100 p-5 text-sm text-amber-800">
+              Peringatan terbaru belum dapat dimuat. Silakan muat ulang halaman beberapa saat lagi.
+            </div>
+          ) : activeAlerts.length > 0 ? (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {activeAlerts.map((alert) => {
+                const isDanger = alert.level === 'bahaya';
+                const isWarning = alert.level === 'peringatan';
+                const alertStyle = isDanger
+                  ? 'border-red-200 bg-red-50 text-red-700'
+                  : isWarning
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                  : 'border-blue-200 bg-blue-50 text-blue-700';
+                const levelLabel = isDanger ? 'Bahaya Darurat' : isWarning ? 'Peringatan Siaga' : 'Informasi';
+                const targetAreas = Array.isArray(alert.target_areas)
+                  ? alert.target_areas.join(', ')
+                  : alert.target_areas || 'Semua Wilayah';
+                const sentAt = alert.sent_at ? new Date(alert.sent_at) : null;
+
+                return (
+                  <article key={alert.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 ${alertStyle}`}>
+                      <span className="text-xs font-bold uppercase tracking-wide flex items-center gap-2">
+                        <Radio size={15} /> {levelLabel}
                       </span>
-                      <span className="text-[10px] text-gray-400">
-                        {new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                      <span className="text-[11px] font-medium flex items-center gap-1.5 shrink-0">
+                        <Clock3 size={13} />
+                        {sentAt && !Number.isNaN(sentAt.getTime())
+                          ? sentAt.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+                          : 'Waktu tidak tersedia'}
                       </span>
                     </div>
-
-                    <h3 className="text-xs font-bold text-gray-900 line-clamp-1">{r.location_text}</h3>
-                    <p className="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-relaxed">{r.description || 'Laporan insiden warga.'}</p>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px]">
-                    <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                      <ShieldCheck size={12} /> Terverifikasi
-                    </span>
-                    <span className="text-brand-red font-bold hover:underline">Detail →</span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              fallbackAlerts.map((a) => <AlertCard key={a.title} {...a} />)
-            )}
-          </div> */}
+                    <div className="p-4">
+                      <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-line">{alert.message}</p>
+                      <p className="mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500 flex items-start gap-1.5">
+                        <MapPin size={14} className="shrink-0 mt-0.5 text-gray-400" />
+                        <span>Wilayah sasaran: {targetAreas}</span>
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl border border-emerald-100 p-6 flex items-center gap-3 text-sm text-gray-600">
+              <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
+              Saat ini tidak ada peringatan aktif. Informasi terbaru akan muncul di sini.
+            </div>
+          )}
         </div>
 
-        {/* Perangkat IoT */}
-        <section id="iot" className="mt-10 scroll-mt-24">
-          <h2 className="text-lg font-bold text-gray-900">Perangkat IoT</h2>
-          <p className="mt-1 mb-5 text-sm text-gray-500">
-            Prototype sensor lapangan Siap Siaga. Klik perangkat untuk membongkar casing dan melihat fungsi setiap komponennya.
-          </p>
-          <SijanSmartShowcase />
-        </section>
+        
       </main>
 
       {/* Modal Preview Detail Laporan dari Peta */}
